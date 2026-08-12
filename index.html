@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>SNAKE.EXE — Cyber Snake</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#050810; --panel:#080d1a; --border:#0d2145;
+      --cyan:#00f5ff; --cyan-dim:rgba(0,245,255,0.18); --cyan-glow:rgba(0,245,255,0.55);
+      --magenta:#ff00cc; --gold:#ffd700; --text:#c8d8f0; --muted:#3a5278;
+      --danger:#ff3366; --green:#00ff88; --font:'Courier New',Courier,monospace;
+    }
+    html,body{width:100%;height:100%;background:var(--bg);color:var(--text);font-family:var(--font);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.06) 2px,rgba(0,0,0,0.06) 4px);pointer-events:none;z-index:900}
+    #hud{width:min(94vw,800px);display:flex;align-items:center;justify-content:space-between;padding:6px 14px;background:var(--panel);border:1px solid var(--border);border-bottom:none;font-size:clamp(10px,2.2vw,14px);letter-spacing:0.12em;text-transform:uppercase}
+    #hud .hud-item{display:flex;align-items:center;gap:6px}
+    #hud .hud-label{color:var(--muted)}
+    #hud .hud-val{color:var(--cyan);min-width:3ch;text-align:right}
+    #hud .hud-val.hi{color:var(--gold)}
+    #frame{position:relative;width:min(94vw,800px);aspect-ratio:16/10;border:1px solid var(--border);overflow:hidden;background:var(--bg)}
+    #frame::before,#frame::after{content:'';position:absolute;width:14px;height:14px;border-color:var(--cyan);border-style:solid;z-index:10;pointer-events:none}
+    #frame::before{top:4px;left:4px;border-width:2px 0 0 2px}
+    #frame::after{bottom:4px;right:4px;border-width:0 2px 2px 0}
+    #canvas{display:block;width:100%;height:100%;cursor:crosshair}
+    .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,8,16,0.87);backdrop-filter:blur(2px);z-index:100;transition:opacity 0.25s}
+    .overlay.hidden{display:none}
+    .overlay h1{font-size:clamp(18px,5vw,38px);letter-spacing:0.35em;text-transform:uppercase;color:var(--cyan);text-shadow:0 0 18px var(--cyan-glow),0 0 40px var(--cyan-glow);margin-bottom:6px}
+    .overlay h2{font-size:clamp(10px,2.2vw,14px);letter-spacing:0.4em;text-transform:uppercase;color:var(--muted);margin-bottom:28px}
+    .overlay .divider{width:120px;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),transparent);margin:12px auto 20px}
+    .overlay .hint{font-size:clamp(9px,1.8vw,12px);color:var(--muted);letter-spacing:0.15em;line-height:2.2;text-align:center}
+    .overlay .hint span{color:var(--text)}
+    .overlay .pulse{animation:pulse 2.2s ease-in-out infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+    #overlay-gameover h1{color:var(--danger);text-shadow:0 0 18px rgba(255,51,102,0.6),0 0 40px rgba(255,51,102,0.3)}
+    #overlay-gameover .final-score{font-size:clamp(20px,5vw,36px);color:var(--cyan);margin-bottom:4px}
+    #overlay-gameover .hi-badge{font-size:clamp(9px,1.8vw,12px);color:var(--gold);letter-spacing:0.2em;text-transform:uppercase;margin-bottom:20px;min-height:1.4em}
+    @keyframes scoreFlash{0%{transform:scale(1.6);color:var(--gold)}100%{transform:scale(1);color:var(--cyan)}}
+    .score-flash{animation:scoreFlash 0.3s ease-out}
+    #ctrl-strip{width:min(94vw,800px);padding:6px 14px;font-size:clamp(9px,1.7vw,11px);color:var(--muted);letter-spacing:0.1em;display:flex;justify-content:center;gap:clamp(8px,2vw,24px);flex-wrap:wrap;border:1px solid var(--border);border-top:none;background:var(--panel)}
+    #ctrl-strip kbd{background:var(--border);color:var(--text);padding:1px 5px;border-radius:2px;font-family:inherit;font-size:inherit}
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="hud-item"><span class="hud-label">SCORE</span><span class="hud-val" id="score">0</span></div>
+    <div class="hud-item"><span class="hud-label">LEVEL</span><span class="hud-val" id="level">1</span></div>
+    <div class="hud-item"><span class="hud-label">HI</span><span class="hud-val hi" id="hi-score">0</span></div>
+  </div>
+  <div id="frame">
+    <canvas id="canvas"></canvas>
+    <div id="overlay-menu" class="overlay">
+      <h1>SNAKE<span style="color:var(--magenta)">.EXE</span></h1>
+      <h2>Cyber Snake</h2>
+      <div class="divider"></div>
+      <div class="hint pulse">
+        <span>ARROW / WASD</span> — move<br>
+        <span>SPACE / P</span> — pause<br>
+        <span>SWIPE / TAP</span> — touch controls<br><br>
+        Press <span>SPACE</span> or <span>TAP</span> to start
+      </div>
+    </div>
+    <div id="overlay-pause" class="overlay hidden">
+      <h1 style="font-size:clamp(16px,4vw,30px)">PAUSED</h1>
+      <div class="divider"></div>
+      <div class="hint pulse">Press <span>SPACE / P</span> or <span>TAP</span> to resume</div>
+    </div>
+    <div id="overlay-gameover" class="overlay hidden">
+      <h1>GAME OVER</h1>
+      <div class="divider"></div>
+      <div class="final-score" id="final-score">0</div>
+      <div class="hi-badge" id="hi-badge">&nbsp;</div>
+      <div class="hint"><span>R / ENTER</span> or <span>TAP</span> to restart</div>
+    </div>
+  </div>
+  <div id="ctrl-strip">
+    <span><kbd>↑↓←→</kbd> / <kbd>WASD</kbd> move</span>
+    <span><kbd>SPACE</kbd> / <kbd>P</kbd> pause</span>
+    <span><kbd>R</kbd> restart</span>
+    <span>touch swipe supported</span>
+  </div>
+  <script>
+  (function(){
+'use strict';
+var CFG=Object.freeze({COLS:40,ROWS:25,TICK_BASE:145,TICK_MIN:55,LEVEL_STEP:5,FOOD_SCORE:10,TRAIL_OP:0.22,PARTICLE_N:14,SHAKE_PX:5});
+var gameState='menu',snake,food,dir={x:1,y:0},ndir={x:1,y:0};
+var score=0,hiScore=0,level=1,tickAcc=0,particles=[],shake={x:0,y:0,t:0};
+var canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+var W=0,H=0,CW=0,CH=0,dpr=1;
+function resize(){dpr=window.devicePixelRatio||1;var r=canvas.getBoundingClientRect();W=Math.round(r.width*dpr);H=Math.round(r.height*dpr);canvas.width=W;canvas.height=H;CW=W/CFG.COLS;CH=H/CFG.ROWS;}
+function h2r(h){var n=parseInt(h.replace('#',''),16);return[(n>>16)&255,(n>>8)&255,n&255];}
+var CS='#00f5ff',CS2='#006677',CF='#ff00cc',CG='#ffd700',CGR='rgba(13,33,69,0.55)';
+function buildG(s){var g=Array.from({length:CFG.ROWS},function(){return new Array(CFG.COLS).fill(0);});s.forEach(function(p){if(g[p.y]&&g[p.y][p.x]!==undefined)g[p.y][p.x]=1;});return g;}
+function inB(x,y){return x>=0&&x<CFG.COLS&&y>=0&&y<CFG.ROWS;}
+function spawnF(s){var g=buildG(s),e=[];for(var y=0;y<CFG.ROWS;y++)for(var x=0;x<CFG.COLS;x++)if(!g[y][x])e.push({x:x,y:y});return e.length?e[Math.floor(Math.random()*e.length)]:null;}
+function init(){var mx=Math.floor(CFG.COLS/2),my=Math.floor(CFG.ROWS/2);snake=[{x:mx,y:my},{x:mx-1,y:my},{x:mx-2,y:my}];dir={x:1,y:0};ndir={x:1,y:0};score=0;level=1;tickAcc=0;particles=[];food=spawnF(snake);setHUD();}
+function update(){dir=ndir;var h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};if(!inB(h.x,h.y)||hitsSelf(h)){endG();return;}snake.unshift(h);if(food&&h.x===food.x&&h.y===food.y){score+=CFG.FOOD_SCORE;if(score>hiScore)hiScore=score;level=Math.floor(score/(CFG.LEVEL_STEP*CFG.FOOD_SCORE))+1;spawnP(food.x,food.y);triggerSh();food=spawnF(snake);setHUD();flashScore();}else{snake.pop();}}
+function hitsSelf(h){for(var i=0;i<snake.length-1;i++)if(snake[i].x===h.x&&snake[i].y===h.y)return true;return false;}
+function startG(){if(gameState==='menu'||gameState==='gameover'){init();gameState='playing';hideO();}}
+function pauseG(){if(gameState==='playing'){gameState='paused';showO('overlay-pause');}else if(gameState==='paused'){gameState='playing';hideO();}}
+function endG(){gameState='gameover';var fe=document.getElementById('final-score'),be=document.getElementById('hi-badge');if(fe)fe.textContent=score;if(be)be.textContent=score>0&&score>=hiScore?'\u2605 NEW HIGH SCORE \u2605':'BEST: '+hiScore;setHUD();showO('overlay-gameover');saveHi();}
+function spawnP(gx,gy){var cx=(gx+0.5)*CW,cy=(gy+0.5)*CH;for(var i=0;i<CFG.PARTICLE_N;i++){var a=Math.random()*Math.PI*2,sp=1.2+Math.random()*3.5;particles.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,decay:0.025+Math.random()*0.03,size:2+Math.random()*3,color:Math.random()<0.5?CF:CG});}}
+function tickP(){for(var i=particles.length-1;i>=0;i--){var p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vx*=0.93;p.vy*=0.93;p.life-=p.decay;if(p.life<=0)particles.splice(i,1);}}
+function triggerSh(){shake.t=6;}
+function tickSh(){if(shake.t>0){shake.x=(Math.random()-0.5)*CFG.SHAKE_PX*2;shake.y=(Math.random()-0.5)*CFG.SHAKE_PX*2;shake.t--;}else{shake.x=0;shake.y=0;}}
+function setHUD(){var se=document.getElementById('score'),le=document.getElementById('level'),he=document.getElementById('hi-score');if(se)se.textContent=score;if(le)le.textContent=level;if(he)he.textContent=hiScore;}
+function flashScore(){var se=document.getElementById('score');if(!se)return;se.classList.remove('score-flash');void se.offsetWidth;se.classList.add('score-flash');}
+function loadHi(){try{hiScore=parseInt(localStorage.getItem('snake_hi')||'0',10)||0;}catch(e){hiScore=0;}}
+function saveHi(){try{localStorage.setItem('snake_hi',String(hiScore));}catch(e){}}
+function hideO(){document.querySelectorAll('.overlay').forEach(function(el){el.classList.add('hidden');});}
+function showO(id){hideO();var el=document.getElementById(id);if(el)el.classList.remove('hidden');}
+function tMs(){return Math.max(CFG.TICK_MIN,CFG.TICK_BASE-(level-1)*9);}
+function render(){ctx.save();ctx.translate(Math.round(shake.x*dpr),Math.round(shake.y*dpr));ctx.fillStyle='#050810';ctx.fillRect(-10,-10,W+20,H+20);var gr=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*0.6);gr.addColorStop(0,'rgba(0,40,80,0.25)');gr.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);ctx.strokeStyle=CGR;ctx.lineWidth=1;for(var x=0;x<=CFG.COLS;x++){ctx.beginPath();ctx.moveTo(x*CW,0);ctx.lineTo(x*CW,H);ctx.stroke();}for(var y=0;y<=CFG.ROWS;y++){ctx.beginPath();ctx.moveTo(0,y*CH);ctx.lineTo(W,y*CH);ctx.stroke();}if(food)drawFood(food.x,food.y);drawSnake();drawParticles();ctx.restore();}
+function drawSnake(){var len=snake.length;snake.forEach(function(seg,i){var t=i/Math.max(len-1,1);var al=1-t*(1-CFG.TRAIL_OP);var ins=Math.max(1,CW*0.06);ctx.save();ctx.shadowBlur=dpr*(14-10*t);ctx.shadowColor=CS;ctx.globalAlpha=al*0.5;ctx.fillStyle=CS;rr(seg.x*CW+ins,seg.y*CH+ins,CW-ins*2,CH-ins*2,Math.min(6,CW*0.12));ctx.fill();ctx.restore();ctx.globalAlpha=al;ctx.fillStyle=lerpH(CS,CS2,t);rr(seg.x*CW+ins,seg.y*CH+ins,CW-ins*2,CH-ins*2,Math.max(1,CW*0.1));ctx.fill();if(i===0)drawEyes(seg);ctx.globalAlpha=1;});}
+function drawEyes(head){var ex=head.x*CW,ey=head.y*CH;var pairs=[[CW*0.72,CH*0.28,CW*0.72,CH*0.72],[CW*0.28,CH*0.28,CW*0.28,CH*0.72],[CW*0.28,CH*0.28,CW*0.72,CH*0.28],[CW*0.28,CH*0.72,CW*0.72,CH*0.72]];var di=dir.x===1?0:dir.x===-1?1:dir.y===1?2:3;var p=pairs[di],er=Math.max(2,CW*0.09);var x1=ex+p[0],y1=ey+p[1],x2=ex+p[2],y2=ey+p[3];ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(x1,y1,er,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x2,y2,er,0,Math.PI*2);ctx.fill();ctx.fillStyle='#000000';ctx.beginPath();ctx.arc(x1,y1,er*0.5,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x2,y2,er*0.5,0,Math.PI*2);ctx.fill();}
+function drawFood(fx,fy){var cx=(fx+0.5)*CW,cy=(fy+0.5)*CH;var pl=0.88+0.12*Math.sin(Date.now()*0.0045);var r=Math.min(CW,CH)*0.32*pl;ctx.save();ctx.shadowBlur=18*dpr;ctx.shadowColor=CF;ctx.globalAlpha=0.35;ctx.strokeStyle=CF;ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,r+4,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;var fg=ctx.createRadialGradient(cx-r*0.3,cy-r*0.3,0,cx,cy,r);fg.addColorStop(0,CG);fg.addColorStop(0.6,CF);fg.addColorStop(1,'#880066');ctx.fillStyle=fg;ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();ctx.restore();}
+function drawParticles(){particles.forEach(function(p){ctx.save();ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.shadowBlur=6*dpr;ctx.shadowColor=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2);ctx.fill();ctx.restore();});}
+function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
+function lp(a,b,t){return a+(b-a)*t;}
+function lerpH(hA,hB,t){var a=h2r(hA),b=h2r(hB);return'rgb('+Math.round(lp(a[0],b[0],t))+','+Math.round(lp(a[1],b[1],t))+','+Math.round(lp(a[2],b[2],t))+')';}
+var lastTs=0;
+function loop(ts){var dt=Math.min(ts-lastTs,100);lastTs=ts;if(gameState==='playing'){tickAcc+=dt;var step=tMs();while(tickAcc>=step){update();tickAcc-=step;if(gameState!=='playing')break;}tickP();tickSh();}render();requestAnimationFrame(loop);}
+document.addEventListener('keydown',function(e){var k=e.key.toLowerCase();if(k===' '||k==='p'){e.preventDefault();if(gameState==='menu')startG();else if(gameState==='paused')pauseG();else if(gameState==='playing')pauseG();return;}if(k==='r'||k==='enter'){e.preventDefault();if(gameState==='gameover'||gameState==='paused'){init();gameState='playing';hideO();}return;}if(gameState!=='playing')return;var nd=null;if((e.key==='ArrowUp'||k==='w')&&dir.y!==1)nd={x:0,y:-1};else if((e.key==='ArrowDown'||k==='s')&&dir.y!==-1)nd={x:0,y:1};else if((e.key==='ArrowLeft'||k==='a')&&dir.x!==1)nd={x:-1,y:0};else if((e.key==='ArrowRight'||k==='d')&&dir.x!==-1)nd={x:1,y:0};if(nd)ndir=nd;});
+var tOrigin=null;
+canvas.addEventListener('touchstart',function(e){e.preventDefault();var t=e.touches[0];tOrigin={x:t.clientX,y:t.clientY};},{passive:false});
+canvas.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+canvas.addEventListener('touchend',function(e){e.preventDefault();if(!tOrigin)return;var t=e.changedTouches[0],dx=t.clientX-tOrigin.x,dy=t.clientY-tOrigin.y;tOrigin=null;if(Math.abs(dx)<28&&Math.abs(dy)<28){onTap();return;}if(gameState!=='playing')return;var nd=Math.abs(dx)>Math.abs(dy)?(dx>0?{x:1,y:0}:{x:-1,y:0}):(dy>0?{x:0,y:1}:{x:0,y:-1});if(nd&&(nd.x!==-dir.x||nd.y!==-dir.y))ndir=nd;},{passive:false});
+canvas.addEventListener('click',function(){onTap();});
+function onTap(){if(gameState==='menu')startG();else if(gameState==='paused')pauseG();else if(gameState==='gameover'){init();gameState='playing';hideO();}}
+window.addEventListener('resize',resize);
+loadHi();resize();setHUD();requestAnimationFrame(function(ts){lastTs=ts;loop(ts);});
+})();
+  </script>
+</body>
+</html>
+

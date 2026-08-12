@@ -1,0 +1,24 @@
+# ── OS noise ──────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ── Editor / IDE ───────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.*.swp
+.*.swo
+
+# ── Build artifacts (future-proof) ─────────────────────────────────────────
+node_modules/
+dist/
+*.log
+npm-debug.log*
+
+# ── Temp / misc ────────────────────────────────────────────────────────────
+*.bak
+*.tmp
